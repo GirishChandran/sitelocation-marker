@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Site Location Marker</title>
+    <style>
+        :root { --primary: #2c3e50; --left-btn: #3498db; --right-btn: #e67e22; --success: #27ae60; }
+        body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 15px; background: #f0f3f5; color: #333; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        h2 { margin: 0 0 10px 0; font-size: 1.1rem; color: var(--primary); text-align: center; }
+        input { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
+        
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        .mark-btn { height: 120px; border: none; border-radius: 15px; color: white; font-weight: bold; font-size: 1.4rem; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,0.1); }
+        .mark-btn:active { transform: translateY(2px); box-shadow: none; opacity: 0.9; }
+        .left { background-color: var(--left-btn); }
+        .right { background-color: var(--right-btn); }
+        
+        .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .action-btn { padding: 12px; border: none; border-radius: 8px; background: var(--primary); color: white; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+        .copy-btn { background: var(--success); }
+        .reset-btn { background: #e74c3c; grid-column: span 2; margin-top: 5px; }
+
+        .table-container { background: white; border-radius: 10px; overflow-x: auto; border: 1px solid #ddd; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.7rem; min-width: 650px; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; }
+        th { background: #f8f9fa; font-weight: bold; position: sticky; top: 0; }
+        .loading { font-size: 0.7rem; color: #e67e22; font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>Site Location Marker (Auto Mode)</h2>
+        <input type="text" id="routeInfo" placeholder="Planned Route (e.g. London to Dover)" oninput="saveRoute()">
+        <div id="sessionDate" style="text-align: center; font-size: 0.8rem; color: #7f8c8d;"></div>
+        <p style="font-size: 0.7rem; text-align: center; margin: 5px 0 0;">Auto-fetching: Main Road & Nearest Bus Stops</p>
+    </div>
+
+    <div class="btn-grid">
+        <button class="mark-btn left" onclick="capture('Left')">LEFT</button>
+        <button class="mark-btn right" onclick="capture('Right')">RIGHT</button>
+    </div>
+
+    <div class="action-grid">
+        <button class="action-btn" onclick="downloadCSV()">Download CSV</button>
+        <button class="action-btn" onclick="shareData()">Share File</button>
+        <button class="action-btn copy-btn" onclick="copyToClipboard()">Copy All Data</button>
+        <button class="action-btn reset-btn" onclick="clearData()">Clear All Records</button>
+    </div>
+
+    <div class="table-container">
+        <table id="poiTable">
+            <thead>
+                <tr>
+                    <th>Side</th>
+                    <th>Auto Road</th>
+                    <th>Nearby Bus Stops</th>
+                    <th>Coordinates</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        let poiData = JSON.parse(localStorage.getItem('poiData')) || [];
+        const routeInput = document.getElementById('routeInfo');
+        
+        window.onload = () => {
+            routeInput.value = localStorage.getItem('routeInfo') || '';
+            document.getElementById('sessionDate').innerText = "Date: " + new Date().toLocaleDateString();
+            renderTable();
+        };
+
+        function saveRoute() {
+            localStorage.setItem('routeInfo', routeInput.value);
+        }
+
+        async function fetchOSMData(lat, lng) {
+            try {
+                // Query: Find road (way) and bus stops (nodes) within 500m
+                const query = `[out:json];(way(around:500,${lat},${lng})[highway];node(around:500,${lat},${lng})[highway=bus_stop];);out tags;`;
+                const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
+                const data = await response.json();
+                
+                let road = "Unknown Road";
+                let stops = [];
+
+                data.elements.forEach(el => {
+                    if (el.tags.name) {
+                        if (el.tags.highway === 'bus_stop') {
+                            stops.push(el.tags.name);
+                        } else {
+                            road = el.tags.name; // Keep the last named road found
+                        }
+                    }
+                });
+
+                return { road, stops: [...new Set(stops)].slice(0, 3).join(", ") || "No stops found" };
+            } catch (e) {
+                return { road: "Error fetching", stops: "Offline" };
+            }
+        }
+
+        async function capture(side) {
+            if (!navigator.geolocation) return alert("GPS not supported");
+            if (navigator.vibrate) navigator.vibrate(60);
+
+            navigator.geolocation.getCurrentPosition(async pos => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                
+                // Add temporary entry with "Loading..." status
+                const entryId = Date.now();
+                const tempEntry = {
+                    id: entryId,
+                    side: side,
+                    road: "Searching...",
+                    stops: "...",
+                    lat: lat.toFixed(6),
+                    lng: lng.toFixed(6),
+                    time: new Date().toLocaleTimeString(),
+                    route: routeInput.value || "Not Specified"
+                };
+
+                poiData.unshift(tempEntry);
+                renderTable();
+
+                // Fetch real names from OpenStreetMap
+                const info = await fetchOSMData(lat, lng);
+                
+                // Update entry
+                const index = poiData.findIndex(item => item.id === entryId);
+                poiData[index].road = info.road;
+                poiData[index].stops = info.stops;
+                
+                localStorage.setItem('poiData', JSON.stringify(poiData));
+                renderTable();
+            }, err => alert("GPS Error: " + err.message), { 
+                enableHighAccuracy: true,
+                timeout: 5000 
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.querySelector('#poiTable tbody');
+            tbody.innerHTML = poiData.map(item => `
+                <tr>
+                    <td><strong>${item.side}</strong></td>
+                    <td class="${item.road === 'Searching...' ? 'loading' : ''}">${item.road}</td>
+                    <td>${item.stops}</td>
+                    <td>${item.lat},${item.lng}</td>
+                    <td>${item.time}</td>
+                </tr>
+            `).join('');
+        }
+
+        function generateCSV() {
+            if (poiData.length === 0) return "";
+            let csv = "Route,Side,Main Road,Bus Stops,Latitude,Longitude,Time\n";
+            poiData.forEach(row => {
+                csv += `"${row.route}",${row.side},"${row.road}","${row.stops}",${row.lat},${row.lng},${row.time}\n`;
+            });
+            return csv;
+        }
+
+        function downloadCSV() {
+            const csvText = generateCSV();
+            const blob = new Blob([csvText], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Auto_Markers_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        function copyToClipboard() {
+            const csvText = generateCSV();
+            navigator.clipboard.writeText(csvText).then(() => alert("Copied to clipboard!"));
+        }
+
+        async function shareData() {
+            const csvText = generateCSV();
+            try {
+                const file = new File([csvText], "site_data.csv", { type: "text/csv" });
+                await navigator.share({ files: [file], title: 'Route Data' });
+            } catch (err) { copyToClipboard(); }
+        }
+
+        function clearData() {
+            if (confirm("Clear all?")) {
+                poiData = [];
+                localStorage.removeItem('poiData');
+                renderTable();
+            }
+        }
+    </script>
+</body>
+</html>

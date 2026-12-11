@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Route Surveyor</title>
+<meta name="theme-color" content="#2c3e50">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--primary:#2c3e50;--left:#3498db;--right:#e67e22;--ok:#27ae60;--accent:#8e44ad;--wa:#25D366;--danger:#e74c3c;--bg:#f0f3f5;--card:#fff;--ink:#222;--muted:#6b7680;--line:#e3e7ea}
+*{box-sizing:border-box;min-width:0}
+body{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;margin:0;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);font-size:16px;max-width:900px;margin-inline:auto}
+.card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 1px 6px rgba(0,0,0,.08);margin-bottom:12px}
+h1{margin:0 0 8px;font-size:1.15rem;color:var(--primary);display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1 small{font-size:.75rem;color:var(--muted);font-weight:500}
+h3{margin:.2rem 0 .6rem}h4{margin:.8rem 0 .4rem}
+input,select,textarea{width:100%;padding:10px;margin-bottom:8px;border:1px solid #ccc;border-radius:8px;font-size:16px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+button{font:inherit;cursor:pointer;min-height:44px}
+.btn{padding:10px 12px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:.85rem;font-weight:600}
+.btn.ghost{background:#eef1f3;color:var(--primary);border:1px solid #d5dbe0}
+.btn.ok{background:var(--ok)}.btn.danger{background:var(--danger)}.btn.sm{min-height:34px;padding:6px 10px;font-size:.75rem}
+#map{height:42vh;min-height:240px;width:100%;border-radius:12px;margin-bottom:10px;border:1px solid #ddd;z-index:1}
+.gps{font-size:.75rem;color:var(--muted);text-align:center;margin:-4px 0 8px}
+.gps b.good{color:var(--ok)}.gps b.bad{color:var(--danger)}
+.mark{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.mark button{height:84px;border:none;border-radius:14px;color:#fff;font-weight:800;font-size:1.2rem;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.mark button:active{transform:translateY(2px);box-shadow:none}
+.mark .l{background:var(--left)}.mark .r{background:var(--right)}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.search-results{list-style:none;margin:0;padding:0}
+.search-results li{padding:10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:.85rem}
+.search-results li:hover{background:#f7f9fa}
+.list{display:grid;gap:8px}
+.site{background:var(--card);border-radius:10px;padding:10px 12px;border-left:5px solid var(--left);box-shadow:0 1px 4px rgba(0,0,0,.06);font-size:.82rem}
+.site.Right{border-left-color:var(--right)}
+.site .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sn{color:var(--accent);font-weight:700;text-decoration:underline;cursor:pointer;word-break:break-all;background:none;border:none;padding:0;min-height:0;font-size:.85rem;text-align:left}
+.meta{color:var(--muted);margin-top:4px;line-height:1.45}
+.meta a{color:#d35400;font-weight:700}
+.badge{display:inline-block;background:#e1f5fe;color:#0277bd;padding:1px 6px;border-radius:4px;font-weight:700;white-space:nowrap}
+.badge.near{background:#e8f5e9;color:#2e7d32}
+.empty{text-align:center;color:var(--muted);padding:24px;font-size:.9rem}
+.modal{display:none;position:fixed;z-index:1000;inset:0;background:rgba(0,0,0,.6);overflow-y:auto;padding:10px}
+.modal.open{display:block}
+.modal-content{background:#fff;margin:0 auto;padding:16px;max-width:600px;border-radius:14px}
+.item{border:1px solid #ddd;padding:10px;margin-bottom:10px;border-radius:8px;background:#fcfcfc}
+.item .lbl{font-weight:700;font-size:.72rem;margin-bottom:6px;color:var(--accent);word-break:break-all}
+.link-btn{background:none;border:none;color:var(--danger);font-size:.75rem;min-height:34px}
+.wa{background:var(--wa)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:.85rem;opacity:0;transition:opacity .2s;z-index:2000;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+details summary{cursor:pointer;font-weight:600;color:var(--primary);padding:4px 0}
+pre{background:#f4f6f8;padding:8px;border-radius:6px;font-size:.7rem;overflow-x:auto;max-height:220px}
+.hint{font-size:.75rem;color:var(--muted)}
+@media(max-width:420px){.actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Route Surveyor <small id="sessionDate"></small></h1>
+  <div class="row">
+    <select id="channelCode">
+      <option value="SC">Speed Combing (SC)</option>
+      <option value="DC">Direct Combing (DC)</option>
+      <option value="REL">REL (Ar/Eng/Cont)</option>
+      <option value="IC">Inward Calls (IC)</option>
+      <option value="REF">Reference (REF)</option>
+      <option value="BVC">Builders Volume Contract (BVC)</option>
+      <option value="SA">Sticker Activity (SA)</option>
+    </select>
+  </div>
+  <input type="text" id="routeInfo" placeholder="Planned route name">
+  <input type="text" id="quickNote" placeholder="Quick note (optional, type before tapping LEFT/RIGHT)" style="margin-bottom:0">
+</div>
+
+<div id="map"></div>
+<div class="gps" id="gpsStatus">Waiting for GPS…</div>
+
+<div class="mark">
+  <button class="l" data-side="Left">LEFT SIDE</button>
+  <button class="r" data-side="Right">RIGHT SIDE</button>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-bottom:8px">
+    <input type="search" id="q" placeholder="Search saved sites or a place / area name" style="margin:0" enterkeyhint="search">
+  </div>
+  <div class="row">
+    <button class="btn" id="placeBtn">🔎 Find place</button>
+    <button class="btn ghost" id="nearMeBtn">📍 Near me</button>
+    <button class="btn ghost" id="clearSearchBtn">Clear</button>
+  </div>
+  <ul class="search-results" id="placeResults"></ul>
+  <div class="hint" id="searchInfo"></div>
+</div>
+
+<div class="list" id="list"></div>
+
+<div class="card" style="margin-top:12px">
+  <h4 style="margin-top:0">Save / export</h4>
+  <div class="actions">
+    <button class="btn" id="csvBtn">Sheet (CSV)</button>
+    <button class="btn" id="jsonBtn">JSON file</button>
+    <button class="btn" id="shareBtn">Share file</button>
+    <button class="btn ok" id="copyBtn">Copy CSV</button>
+    <button class="btn ghost" id="importBtn">Import JSON</button>
+    <button class="btn ok" id="syncBtn">Sync to Google Sheet</button>
+  </div>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+  <details style="margin-top:10px">
+    <summary>Settings</summary>
+    <label class="hint">Google Sheet web-app URL (see README → "Google Sheets sync")</label>
+    <input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/…/exec">
+    <label class="hint">WhatsApp number for product photos (country code, digits only)</label>
+    <input type="tel" id="waNumber" placeholder="e.g. 91XXXXXXXXXX">
+    <button class="btn danger" id="clearBtn" style="width:100%">Clear all records</button>
+  </details>
+</div>
+
+<div id="detailsModal" class="modal">
+  <div class="modal-content">
+    <h3 id="modalTitle">Site details</h3>
+    <button class="btn ghost sm" id="resyncBtn">📍 Update to my current exact location</button>
+    <div id="coordDisplay" class="hint" style="margin:6px 0 10px"></div>
+    <input type="text" id="locName" placeholder="Location name (e.g. Near Plaza)">
+    <input type="text" id="projName" placeholder="Site / building name">
+    <select id="projType">
+      <option value="Res">Residential</option>
+      <option value="Indus">Industrial</option>
+      <option value="Comm">Commercial</option>
+      <option value="Comm cum Res">Comm cum Res</option>
+    </select>
+    <hr><h4>Products / Shutters</h4>
+    <div id="productContainer"></div>
+    <button class="btn ghost" id="addProdBtn" style="width:100%;margin-bottom:12px">+ Add product</button>
+    <hr><h4>Contacts</h4>
+    <div id="contactContainer"></div>
+    <button class="btn ghost" id="addContactBtn" style="width:100%;margin-bottom:12px">+ Add contact</button>
+    <textarea id="projRem" placeholder="General site remarks" rows="3"></textarea>
+    <div class="row">
+      <button class="btn ok" id="saveSiteBtn">Save</button>
+      <button class="btn ghost" id="cancelBtn">Cancel</button>
+    </div>
+    <button class="link-btn" id="deleteSiteBtn" style="margin-top:8px">Delete this site</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { toast('Storage full or blocked'); } }
+};
+const toast = (msg, ms = 2200) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
+const localDate = d => `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+const haversine = (a, b, c, d) => { const R = 6371e3, r = Math.PI/180, dLat = (c-a)*r, dLon = (d-b)*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a*r)*Math.cos(c*r)*Math.sin(dLon/2)**2; return Math.round(2*R*Math.atan2(Math.sqrt(h), Math.sqrt(1-h))); };
+const fmtDist = m => m >= 1000 ? (m/1000).toFixed(1) + ' km' : m + ' m';
+
+/* ---------- data (compatible with the older versions' localStorage) ---------- */
+let poiData = [];
+try { poiData = JSON.parse(store.get('poiData', '[]')) || []; } catch { poiData = []; }
+function normalise(list) {
+  list.forEach((x, i) => {
+    x.id = x.id || (Date.now() - list.length + i);
+    x.lat = parseFloat(x.lat); x.lng = parseFloat(x.lng);
+    x.products = x.products || [];
+    x.siteDetails = x.siteDetails || { contacts: [] };
+    x.siteDetails.contacts = x.siteDetails.contacts || [];
+    if (x.note === undefined) x.note = '';
+    if (x.stops && !x.stopInfo) x.stopInfo = x.stops;
+  });
+  // assign permanent serials to records that don't have one yet, oldest first
+  let max = Math.max(0, ...list.map(x => x.seq || 0));
+  [...list].sort((a, b) => a.id - b.id).forEach(x => {
+    if (!x.seq) x.seq = ++max;
+    if (!x.channel) x.channel = store.get('channelCode', 'SC');
+    if (!x.sn) x.sn = `Pr/Site_${x.channel}_${localDate(new Date(x.id))}_${String(x.seq).padStart(5, '0')}`;
+  });
+  return list;
+}
+poiData = normalise(poiData.filter(x => x && !isNaN(parseFloat(x.lat))));
+const save = () => store.set('poiData', JSON.stringify(poiData));
+save();
+
+/* ---------- settings ---------- */
+$('routeInfo').value = store.get('routeInfo', '');
+$('channelCode').value = store.get('channelCode', 'SC');
+$('sheetUrl').value = store.get('sheetUrl', '');
+$('waNumber').value = store.get('waNumber', '');
+$('sessionDate').textContent = new Date().toLocaleDateString();
+$('routeInfo').oninput = e => store.set('routeInfo', e.target.value);
+$('channelCode').onchange = e => store.set('channelCode', e.target.value);
+$('sheetUrl').onchange = e => store.set('sheetUrl', e.target.value.trim());
+$('waNumber').onchange = e => store.set('waNumber', e.target.value.replace(/\D/g, ''));
+
+/* ---------- map ---------- */
+const map = L.map('map', { zoomControl: true }).setView([20.5937, 78.9629], 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+let meMarker = null, meCircle = null, lastFix = null, searchMarker = null, centredOnce = false;
+
+function drawMarkers(list) {
+  markerLayer.clearLayers();
+  list.forEach(x => {
+    const m = L.circleMarker([x.lat, x.lng], { radius: 8, color: '#fff', weight: 2, fillColor: x.side === 'Left' ? '#3498db' : '#e67e22', fillOpacity: 1 });
+    const div = document.createElement('div');
+    div.innerHTML = `<b>${esc(x.sn)}</b><br>${esc(x.side)} · ${esc(x.siteDetails?.name || x.locName || x.note || x.road || '')}<br>`;
+    const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Open details'; b.style.marginTop = '6px';
+    b.onclick = () => openDetails(x.id); div.appendChild(b);
+    m.bindPopup(div).addTo(markerLayer);
+  });
+}
+
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(p => {
+    lastFix = p;
+    const ll = [p.coords.latitude, p.coords.longitude], acc = Math.round(p.coords.accuracy);
+    if (!meMarker) {
+      meCircle = L.circle(ll, { radius: acc, color: '#2980b9', weight: 1, fillOpacity: .1 }).addTo(map);
+      meMarker = L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: '#2980b9', fillOpacity: 1 }).addTo(map);
+    } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(acc); }
+    if (!centredOnce) { map.setView(ll, 16); centredOnce = true; }
+    $('gpsStatus').innerHTML = `GPS accuracy: <b class="${acc <= 25 ? 'good' : 'bad'}">±${acc} m</b> · ${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}`;
+  }, e => { $('gpsStatus').textContent = 'GPS: ' + e.message + ' (allow location for this site)'; }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+} else $('gpsStatus').textContent = 'GPS not supported on this browser';
+
+function getFix() {
+  return new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, e => lastFix ? res(lastFix) : rej(e), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }));
+}
+
+/* ---------- OpenStreetMap lookups ---------- */
+async function fetchOSMData(lat, lng) {
+  try {
+    const query = `[out:json][timeout:15];(way(around:60,${lat},${lng})[highway][name];node(around:800,${lat},${lng})[highway=bus_stop];);out center tags;`;
+    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(query) });
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    let road = 'Unnamed road', roadD = Infinity, stops = [];
+    data.elements.forEach(el => {
+      if (el.type === 'way' && el.tags?.name) {
+        const d = el.center ? haversine(lat, lng, el.center.lat, el.center.lon) : 1e9;
+        if (d < roadD) { roadD = d; road = el.tags.name; }
+      }
+      if (el.type === 'node') stops.push({ name: el.tags?.name || 'Bus stop', lat: el.lat, lon: el.lon, d: haversine(lat, lng, el.lat, el.lon) });
+    });
+    stops.sort((a, b) => a.d - b.d);
+    const s = stops[0];
+    return { road, stopInfo: s ? `${s.name} (${s.lat.toFixed(4)},${s.lon.toFixed(4)})` : 'No stop within 800 m', dist: s ? s.d : '—', lookupFailed: false };
+  } catch { return { road: 'Lookup failed', stopInfo: 'Tap retry', dist: '—', lookupFailed: true }; }
+}
+async function lookup(id) {
+  const x = poiData.find(p => p.id === id); if (!x) return;
+  x.road = '⌛…'; x.stopInfo = '…'; render();
+  Object.assign(x, await fetchOSMData(x.lat, x.lng));
+  save(); render();
+}
+
+/* ---------- capture ---------- */
+document.querySelectorAll('.mark button').forEach(b => b.onclick = () => capture(b.dataset.side));
+async function capture(side) {
+  if (!navigator.geolocation) return toast('GPS not supported');
+  if (navigator.vibrate) navigator.vibrate(50);
+  toast('Getting location…', 1200);
+  let pos;
+  try { pos = await getFix(); } catch (e) { return toast('GPS error: ' + e.message, 3500); }
+  const id = Date.now(), channel = $('channelCode').value;
+  const seq = Math.max(0, ...poiData.map(x => x.seq || 0)) + 1;
+  const entry = {
+    id, seq, channel, sn: `Pr/Site_${channel}_${localDate(new Date(id))}_${String(seq).padStart(5, '0')}`,
+    side, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy),
+    route: $('routeInfo').value, note: $('quickNote').value.trim(),
+    date: new Date().toLocaleDateString(), time: new Date().toLocaleTimeString(),
+    locName: '', road: '⌛…', stopInfo: '…', dist: '—', products: [], siteDetails: { contacts: [] }
+  };
+  poiData.unshift(entry); $('quickNote').value = '';
+  save(); render(); map.setView([entry.lat, entry.lng], Math.max(map.getZoom(), 16));
+  toast(`${side} saved · ±${entry.accuracy} m`);
+  lookup(id);
+}
+
+/* ---------- list + search ---------- */
+let focus = null; // {lat,lng,label} when searching around a place
+function matches(x, q) {
+  if (!q) return true;
+  const hay = [x.sn, x.side, x.note, x.locName, x.road, x.stopInfo, x.route, x.siteDetails?.name, x.siteDetails?.remarks,
+    ...(x.siteDetails?.contacts || []).flatMap(c => [c.name, c.mobile]), ...(x.products || []).flatMap(p => [p.cat, p.dim, p.rem])].join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function render() {
+  const q = focus ? '' : $('q').value.trim();
+  let list = poiData.filter(x => matches(x, q));
+  if (focus) {
+    list = list.map(x => ({ x, d: haversine(focus.lat, focus.lng, x.lat, x.lng) })).filter(o => o.d <= focus.radius).sort((a, b) => a.d - b.d);
+    $('searchInfo').textContent = `${list.length} saved site(s) within ${fmtDist(focus.radius)} of ${focus.label}`;
+  } else {
+    $('searchInfo').textContent = q ? `${list.length} of ${poiData.length} saved site(s) match` : `${poiData.length} saved site(s)`;
+    list = list.map(x => ({ x, d: null }));
+  }
+  drawMarkers(list.map(o => o.x));
+  $('list').innerHTML = list.length ? list.map(({ x, d }) => `
+    <div class="site ${esc(x.side)}">
+      <div class="top"><button class="sn" data-open="${x.id}">${esc(x.sn)}</button><span class="hint">${esc(x.date || '')} ${esc(x.time || '')}</span></div>
+      <div class="meta">
+        <b>${esc(x.side)}</b>${x.siteDetails?.name ? ' · ' + esc(x.siteDetails.name) : ''}${x.locName ? ' · ' + esc(x.locName) : ''}${x.note ? ' · <i>' + esc(x.note) + '</i>' : ''}<br>
+        Road: ${esc(x.road)} · Stop: ${esc(x.stopInfo)} <span class="badge">${esc(x.dist)}${x.dist === '—' ? '' : ' m'}</span>
+        ${x.lookupFailed ? `<button class="btn sm" data-retry="${x.id}" style="background:#f39c12">Retry</button>` : ''}<br>
+        ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}${x.accuracy ? ' (±' + x.accuracy + ' m)' : ''} ·
+        <a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener">Google Maps</a> ·
+        <a href="#" data-fly="${x.id}">Show on map</a>
+        ${d !== null ? `<span class="badge near">${fmtDist(d)} away</span>` : ''}
+        ${x.products?.length ? `<br>Products: ${esc(x.products.map(p => p.cat + (p.dim ? ' (' + p.dim + ')' : '')).join(', '))}` : ''}
+      </div>
+    </div>`).join('') : `<div class="empty">${poiData.length ? 'No sites match this search.' : 'No sites yet. Tap LEFT or RIGHT to mark your first one.'}</div>`;
+}
+$('list').onclick = e => {
+  const t = e.target;
+  if (t.dataset.open) openDetails(+t.dataset.open);
+  if (t.dataset.retry) lookup(+t.dataset.retry);
+  if (t.dataset.fly) { e.preventDefault(); const x = poiData.find(p => p.id === +t.dataset.fly); map.setView([x.lat, x.lng], 18); window.scrollTo({ top: $('map').offsetTop - 10, behavior: 'smooth' }); }
+};
+$('q').oninput = () => { focus = null; $('placeResults').innerHTML = ''; render(); };
+$('q').onkeydown = e => { if (e.key === 'Enter') findPlace(); };
+$('placeBtn').onclick = findPlace;
+$('clearSearchBtn').onclick = () => { $('q').value = ''; focus = null; $('placeResults').innerHTML = ''; if (searchMarker) { map.removeLayer(searchMarker); searchMarker = null; } render(); };
+$('nearMeBtn').onclick = async () => {
+  try { const p = await getFix(); setFocus(p.coords.latitude, p.coords.longitude, 'you', 1000); } catch (e) { toast('GPS error: ' + e.message); }
+};
+function setFocus(lat, lng, label, radius = 1500, bbox) {
+  focus = { lat, lng, label, radius };
+  if (searchMarker) map.removeLayer(searchMarker);
+  searchMarker = L.circle([lat, lng], { radius, color: '#8e44ad', weight: 2, fillOpacity: .05 }).addTo(map);
+  bbox ? map.fitBounds(bbox) : map.fitBounds(searchMarker.getBounds());
+  render();
+}
+async function findPlace() {
+  const q = $('q').value.trim(); if (!q) return toast('Type a place name first');
+  $('placeResults').innerHTML = '<li>Searching…</li>';
+  try {
+    let url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`;
+    if (lastFix) { const { latitude: a, longitude: b } = lastFix.coords; url += `&viewbox=${b-1},${a+1},${b+1},${a-1}`; }
+    const res = await (await fetch(url, { headers: { 'Accept-Language': 'en' } })).json();
+    if (!res.length) { $('placeResults').innerHTML = '<li>No place found. Try adding the city name.</li>'; return; }
+    $('placeResults').innerHTML = res.map((r, i) => `<li data-i="${i}">📍 ${esc(r.display_name)}</li>`).join('');
+    $('placeResults').onclick = e => {
+      const li = e.target.closest('li[data-i]'); if (!li) return;
+      const r = res[+li.dataset.i], bb = r.boundingbox.map(Number);
+      const span = haversine(bb[0], bb[2], bb[1], bb[3]);
+      const radius = Math.min(Math.max(Math.round(span / 2), 1000), 10000);
+      $('placeResults').innerHTML = '';
+      setFocus(+r.lat, +r.lon, r.display_name.split(',')[0], radius, span > 300 ? [[bb[0], bb[2]], [bb[1], bb[3]]] : null);
+    };
+  } catch { $('placeResults').innerHTML = '<li>Place search needs internet. Saved-site filtering still works offline.</li>'; }
+}
+
+/* ---------- details modal ---------- */
+let currentEditId = null;
+const productCats = [['CBRS','Comm Budgeted'],['CSRS','Comm Standard'],['RM','Res Motorised'],['CM','Comm Motorised'],['RIVY','Res IVY'],['MC','Motor Conv'],['RS','Service'],['G','Gate'],['TS','Tensile']];
+const cur = () => poiData.find(x => x.id === currentEditId);
+function renumberProducts() {
+  [...$('productContainer').children].forEach((box, i) => {
+    box.querySelector('.lbl').textContent = `#${i + 1} | ID: ${box.querySelector('.p-cat').value}-${cur().sn}-${i + 1}`;
+  });
+}
+function addProductField(data = {}) {
+  const div = document.createElement('div'); div.className = 'item';
+  div.innerHTML = `<div class="lbl"></div>
+    <select class="p-cat">${productCats.map(([v, l]) => `<option value="${v}" ${data.cat === v ? 'selected' : ''}>${l} (${v})</option>`).join('')}</select>
+    <input type="text" class="p-dim" placeholder="Dimensions / spec" value="${esc(data.dim)}">
+    <textarea class="p-rem" placeholder="Product remarks" rows="1">${esc(data.rem)}</textarea>
+    <div class="row"><button class="btn sm wa p-wa">📸 WhatsApp photo &amp; note</button><button class="link-btn p-del" style="flex:0">Remove</button></div>`;
+  div.querySelector('.p-cat').onchange = renumberProducts;
+  div.querySelector('.p-del').onclick = () => { div.remove(); renumberProducts(); };
+  div.querySelector('.p-wa').onclick = () => {
+    const num = store.get('waNumber', '');
+    const msg = encodeURIComponent(`Product details for ${div.querySelector('.lbl').textContent.split('ID: ')[1]}\nDim: ${div.querySelector('.p-dim').value}\nRem: ${div.querySelector('.p-rem').value}\nLocation: https://www.google.com/maps?q=${cur().lat},${cur().lng}`);
+    window.open(`https://wa.me/${num}?text=${msg}`);
+  };
+  $('productContainer').appendChild(div); renumberProducts();
+}
+function addContactField(data = {}) {
+  const div = document.createElement('div'); div.className = 'item';
+  div.innerHTML = `<input type="text" placeholder="Name" class="c-name" value="${esc(data.name)}">
+    <input type="tel" placeholder="Mobile" class="c-mob" value="${esc(data.mobile)}">
+    <select class="c-role">${[['owner','Owner'],['ar','Architect'],['er','Engineer'],['contractor','Contractor'],['other','Other']].map(([v, l]) => `<option value="${v}" ${data.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button class="link-btn">Remove</button>`;
+  div.querySelector('.link-btn').onclick = () => div.remove();
+  $('contactContainer').appendChild(div);
+}
+function openDetails(id) {
+  currentEditId = id; const x = cur(); if (!x) return;
+  map.closePopup();
+  $('modalTitle').textContent = x.sn;
+  $('coordDisplay').textContent = `${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}${x.accuracy ? ' (±' + x.accuracy + ' m)' : ''}`;
+  $('locName').value = x.locName || '';
+  $('projName').value = x.siteDetails?.name || '';
+  $('projType').value = x.siteDetails?.type || 'Res';
+  $('projRem').value = x.siteDetails?.remarks || '';
+  $('productContainer').innerHTML = ''; (x.products || []).forEach(addProductField);
+  $('contactContainer').innerHTML = ''; (x.siteDetails?.contacts || []).forEach(addContactField);
+  $('detailsModal').classList.add('open');
+}
+const closeModal = () => $('detailsModal').classList.remove('open');
+$('addProdBtn').onclick = () => addProductField();
+$('addContactBtn').onclick = () => addContactField();
+$('cancelBtn').onclick = closeModal;
+$('detailsModal').onclick = e => { if (e.target.id === 'detailsModal') closeModal(); };
+$('saveSiteBtn').onclick = () => {
+  const x = cur();
+  x.locName = $('locName').value;
+  x.products = [...document.querySelectorAll('#productContainer .item')].map(b => ({ cat: b.querySelector('.p-cat').value, dim: b.querySelector('.p-dim').value, rem: b.querySelector('.p-rem').value }));
+  x.siteDetails = { name: $('projName').value, type: $('projType').value, remarks: $('projRem').value,
+    contacts: [...document.querySelectorAll('#contactContainer .item')].map(b => ({ name: b.querySelector('.c-name').value, mobile: b.querySelector('.c-mob').value, role: b.querySelector('.c-role').value })) };
+  x.updated = new Date().toISOString();
+  save(); render(); closeModal(); toast('Saved');
+};
+$('deleteSiteBtn').onclick = () => { if (!confirm('Delete this site?')) return; poiData = poiData.filter(x => x.id !== currentEditId); save(); render(); closeModal(); };
+$('resyncBtn').onclick = async () => {
+  try {
+    const p = await getFix(), x = cur();
+    x.lat = p.coords.latitude; x.lng = p.coords.longitude; x.accuracy = Math.round(p.coords.accuracy);
+    $('coordDisplay').textContent = `Updated to ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (±${x.accuracy} m)`;
+    save(); lookup(x.id);
+  } catch (e) { toast('GPS error: ' + e.message); }
+};
+
+/* ---------- export / import / sync ---------- */
+const COLS = ['SN','Channel','Route','Date','Time','Side','Latitude','Longitude','Accuracy_m','Note','LocationName','Road','NearestStop','StopDist_m','SiteName','SiteType','Products','Contacts','Remarks','MapLink'];
+const toRow = x => [x.sn, x.channel, x.route, x.date || new Date(x.id).toLocaleDateString(), x.time, x.side, x.lat, x.lng, x.accuracy ?? '', x.note, x.locName, x.road, x.stopInfo, x.dist,
+  x.siteDetails?.name, x.siteDetails?.type, (x.products || []).map((p, i) => `${p.cat}-${x.sn}-${i + 1}${p.dim ? ' (' + p.dim + ')' : ''}${p.rem ? ': ' + p.rem : ''}`).join(' | '),
+  (x.siteDetails?.contacts || []).map(c => `${c.name} ${c.mobile} [${c.role}]`).join(' | '), x.siteDetails?.remarks, `https://www.google.com/maps?q=${x.lat},${x.lng}`];
+const csvCell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const toCSV = () => '﻿' + [COLS, ...[...poiData].sort((a, b) => a.id - b.id).map(toRow)].map(r => r.map(csvCell).join(',')).join('\r\n');
+const stamp = () => localDate(new Date());
+function download(text, name, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const need = () => { if (!poiData.length) { toast('No data yet'); return false; } return true; };
+$('csvBtn').onclick = () => need() && download(toCSV(), `Survey_${stamp()}.csv`, 'text/csv');
+$('jsonBtn').onclick = () => need() && download(JSON.stringify(poiData, null, 2), `Survey_${stamp()}.json`, 'application/json');
+$('copyBtn').onclick = () => need() && navigator.clipboard.writeText(toCSV().slice(1)).then(() => toast('CSV copied – paste into a sheet'), () => toast('Copy blocked by browser'));
+$('shareBtn').onclick = async () => {
+  if (!need()) return;
+  const files = [new File([toCSV()], `Survey_${stamp()}.csv`, { type: 'text/csv' }), new File([JSON.stringify(poiData, null, 2)], `Survey_${stamp()}.json`, { type: 'application/json' })];
+  try { if (navigator.canShare?.({ files })) await navigator.share({ files, title: 'Route survey data' }); else throw 0; }
+  catch (e) { if (e?.name !== 'AbortError') { download(toCSV(), `Survey_${stamp()}.csv`, 'text/csv'); toast('Sharing not supported – downloaded instead'); } }
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const incoming = JSON.parse(await f.text()); if (!Array.isArray(incoming)) throw 0;
+    const ids = new Set(poiData.map(x => x.id)); let added = 0;
+    incoming.forEach(x => { if (x && !ids.has(x.id) && !isNaN(parseFloat(x.lat))) { poiData.push(x); added++; } });
+    poiData = normalise(poiData).sort((a, b) => b.id - a.id); save(); render();
+    toast(`Imported ${added} new site(s)`);
+  } catch { toast('Not a valid survey JSON file'); }
+  e.target.value = '';
+};
+$('syncBtn').onclick = async () => {
+  const url = store.get('sheetUrl', '');
+  if (!url) { $('syncBtn').closest('.card').querySelector('details').open = true; return toast('Paste your Google Sheet web-app URL in Settings first', 3500); }
+  if (!need()) return;
+  toast('Sending to Google Sheet…');
+  try {
+    await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ columns: COLS, rows: [...poiData].sort((a, b) => a.id - b.id).map(toRow) }) });
+    toast('Sent ✔ – check your sheet', 3000);
+  } catch { toast('Sync failed – check internet / URL'); }
+};
+$('clearBtn').onclick = () => { if (confirm('Delete ALL records? Export first if you need them.')) { poiData = []; save(); render(); } };
+
+render();
+if (poiData.length && !centredOnce) map.fitBounds(L.latLngBounds(poiData.map(x => [x.lat, x.lng])).pad(0.2));
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
